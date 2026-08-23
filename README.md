@@ -1,93 +1,33 @@
-# FastAPI Boilerplate
+# Graph rag
 
-A minimal, production-ready starting point for FastAPI projects: settings management, SQLAlchemy ORM, a sample CRUD resource, CORS, Docker, and tests already wired up.
+Graph rag is a document question-answering application built around retrieval-augmented generation. Users create accounts, upload documents, and ask questions in conversations. The system extracts and chunks document content, stores embeddings for semantic search, connects related chunks in a graph, and uses Gemini to generate grounded answers. A React frontend provides authentication, document uploads, conversation history, and streamed chat responses.
 
-## Structure
+## Project Structure
 
-```
+```text
 app/
-├── main.py                # FastAPI app factory & startup
-├── core/
-│   └── config.py          # Pydantic settings (reads from .env)
-├── db/
-│   ├── base_class.py      # SQLAlchemy declarative base
-│   ├── session.py         # Engine & session factory
-│   └── init_db.py         # Table creation helper
-├── models/
-│   └── item.py            # Example SQLAlchemy model
-├── schemas/
-│   └── item.py            # Example Pydantic schemas
-└── api/
-    ├── deps.py            # Shared dependencies (DB session)
-    ├── router.py          # Aggregates all route modules
-    └── routes/
-        ├── health.py
-        └── items.py        # Example CRUD endpoints
-tests/
-└── test_items.py
+  main.py                 FastAPI application and startup lifecycle
+  api/                    API dependencies, security, router, and route handlers
+    routes/             Authentication, health, ingestion, and conversations
+  core/                   Application configuration
+  db/                     Async SQLAlchemy engine, sessions, and initialization
+  models/                 Users, documents, conversations, and messages
+  schemas/                API request and response schemas
+  services/
+    ingestion_workflow/ Document extraction, OCR, cleaning, verification, and indexing
+    retrieval_workflow/ Vector retrieval, graph expansion, and Gemini agent
+    s3_client.py         S3-compatible document storage client
+    create_title.py      Conversation title generation
+frontend/
+  src/                    Vite, React, and TypeScript client
+    api/                 Backend API clients
+    components/          Chat, login, sidebar, composer, and message views
+    context/             Authentication state
+alambic/                    Alembic environment and database revisions
+docker-compose.yml           PostgreSQL and supporting service definitions
+Dockerfile                   Backend container image
+requirements.txt             Python dependencies
 ```
-
-## Quickstart
-
-### 1. Local (virtualenv)
-
-```bash
-python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-cp .env.example .env
-uvicorn app.main:app --reload
-```
-
-API docs: http://localhost:8000/api/v1/docs
-
-### 2. Docker
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
-
-## Configuration
-
-All settings live in `app/core/config.py` and are loaded from environment variables / `.env`. Key ones:
-
-| Variable               | Default              | Description                                                      |
-| ---------------------- | -------------------- | ---------------------------------------------------------------- |
-| `DATABASE_URL`         | `sqlite:///./app.db` | SQLAlchemy connection string. Swap for Postgres/MySQL as needed. |
-| `BACKEND_CORS_ORIGINS` | `[]`                 | Comma-separated list of allowed origins.                         |
-| `SECRET_KEY`           | placeholder          | Change this in production.                                       |
-| `DEBUG`                | `True`               | Toggles FastAPI debug mode.                                      |
-
-## Database
-
-This boilerplate uses SQLAlchemy 2.0-style models and creates tables automatically on startup via `init_db()`, which is fine for prototyping.
-
-For production, swap that out for **Alembic** migrations:
-
-```bash
-pip install alembic
-alembic init alembic
-# then configure alembic.ini / env.py to use app.db.base_class.Base.metadata
-```
-
-## Adding a new resource
-
-1. Add a model in `app/models/`.
-2. Add Pydantic schemas in `app/schemas/`.
-3. Add a router in `app/api/routes/` (copy `items.py` as a template).
-4. Register it in `app/api/router.py`.
-
-## Testing
-
-```bash
-pytest
-```
-
-## Notes
-
-# RAG Chat
 
 RAG Chat is a document question-answering application. Users create an account, upload documents, and ask questions in conversations. The backend extracts and chunks document content, stores embeddings for semantic search, expands matching results with neighboring chunks, and uses Gemini to generate grounded answers. The React frontend provides authentication, document uploads, conversation history, and streamed chat responses.
 
