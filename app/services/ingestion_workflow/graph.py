@@ -15,10 +15,7 @@ from docling.chunking import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from transformers import AutoTokenizer
 from langgraph.graph import StateGraph, END
-from sentence_transformers import SentenceTransformer
-from qdrant_client import QdrantClient
-from qdrant_client.models import PointStruct, Distance, VectorParams
-from falkordb import FalkorDB
+from qdrant_client.models import PointStruct, SparseVector
 import uuid
 from app.db.session import AsyncSessionLocal
 from app.models.documents import Document
@@ -30,6 +27,7 @@ from app.services.shared_clients import (
     qdrant_client,
     falkor_graph,
     QDRANT_COLLECTION,
+    sparse_model
 )
 
 QDRANT_ID_NAMESPACE = uuid.UUID("c1a5c1a5-0000-4000-8000-000000000001")  
@@ -179,13 +177,20 @@ def SaveToQdrantNode(state: IngestionState) -> Dict:
         return {"qdrant_status": "no_chunks"}
 
     texts = [c["embedding_input"] for c in chunks]
-    embeddings = embedding_model.encode(texts, normalize_embeddings=True)
+    dense_vecs = embedding_model.encode(texts, normalize_embeddings=True)
+    sparse_vecs = list(sparse_model.embed(texts))
 
     points = []
-    for chunk, vec in zip(chunks, embeddings):
+    for chunk, dvec, svec in zip(chunks, dense_vecs, sparse_vecs):
         points.append(PointStruct(
             id=chunk_id_to_qdrant_id(chunk["chunk_id"]),  # UUID derived from chunk_id
-            vector=vec.tolist(),
+            vector={
+                "dense": dvec.tolist(),
+                "sparse": SparseVector(
+                    indices=svec.indices.tolist(),
+                    values=svec.values.tolist(),
+                ),
+            },
             payload={
                 "chunk_id": chunk["chunk_id"],   # <-- original string preserved here
                 "contextualzed_text" : chunk["embedding_input"],

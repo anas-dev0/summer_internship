@@ -1,7 +1,8 @@
 from sentence_transformers import SentenceTransformer
 from qdrant_client import QdrantClient
-from qdrant_client.models import VectorParams, Distance
+from qdrant_client.models import VectorParams, Distance , SparseVectorParams
 from falkordb import FalkorDB
+from fastembed import SparseTextEmbedding
 from app.core.config import settings
 
 EMBEDDING_DIM = 1024
@@ -10,13 +11,19 @@ QDRANT_COLLECTION = "documents"
 embedding_model = SentenceTransformer(
     "BAAI/bge-m3", token=settings.HUGGING_FACE_TOKEN, local_files_only=True
 )
+sparse_model = SparseTextEmbedding(model_name="Qdrant/bm25")
 
 qdrant_client = QdrantClient(url=getattr(settings, "QDRANT_URL", "http://qdrant:6333"))
 
 if not qdrant_client.collection_exists(QDRANT_COLLECTION):
     qdrant_client.create_collection(
         collection_name=QDRANT_COLLECTION,
-        vectors_config=VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
+        vectors_config={
+            "dense": VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
+        },
+        sparse_vectors_config={
+            "sparse": SparseVectorParams(),
+        },
     )
 
 falkor_db = FalkorDB(

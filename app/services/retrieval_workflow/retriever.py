@@ -3,11 +3,12 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from typing import Optional
-
-from qdrant_client.models import Filter, FieldCondition, MatchValue
+from sentence_transformers import CrossEncoder
+from qdrant_client.models import Filter, FieldCondition, MatchValue ,Prefetch, FusionQuery, Fusion, SparseVector
 
 from app.services.shared_clients import (
     embedding_model,
+    sparse_model,
     qdrant_client,
     falkor_graph,
     QDRANT_COLLECTION,
@@ -17,7 +18,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TOP_K = 5
 SCORE_THRESHOLD = 0.5  # tune against your embedding model / domain
-
+FETCH_K_MULTIPLIER = 4 
+reranker = CrossEncoder("BAAI/bge-reranker-base" , local_files_only=True)
 
 @dataclass
 class RetrievedChunk:
@@ -34,8 +36,9 @@ def semantic_search(
     top_k: int = DEFAULT_TOP_K,
     document_key: Optional[str] = None,
 ) -> list[RetrievedChunk]:
-    """Dense semantic search over Qdrant, optionally scoped to one document."""
-    vector = embedding_model.encode([query], normalize_embeddings=True)[0].tolist()
+    """Hybrid dense+sparse search over Qdrant (RRF fusion), reranked with a cross-encoder."""
+    dense_vector = embedding_model.encode([query], normalize_embeddings=True)[0].tolist()
+    sparse_vector = next(sparse_model.embed([query]))
 
     query_filter = None
     if document_key:
@@ -43,34 +46,65 @@ def semantic_search(
             must=[FieldCondition(key="document_key", match=MatchValue(value=document_key))]
         )
 
+    fetch_k = top_k * FETCH_K_MULTIPLIER
+
     response = qdrant_client.query_points(
         collection_name=QDRANT_COLLECTION,
-        query=vector,
-        limit=top_k,
-        query_filter=query_filter,
-        score_threshold=SCORE_THRESHOLD,
+        prefetch=[
+            Prefetch(
+                query=dense_vector,
+                using="dense",
+                filter=query_filter,
+                limit=fetch_k,
+            ),
+            Prefetch(
+                query=SparseVector(
+                    indices=sparse_vector.indices.tolist(),
+                    values=sparse_vector.values.tolist(),
+                ),
+                using="sparse",
+                filter=query_filter,
+                limit=fetch_k,
+            ),
+        ],
+        query=FusionQuery(fusion=Fusion.RRF),
+        limit=fetch_k,          # keep a wider candidate pool for the reranker
         with_payload=True,
     )
 
-    results = []
+    candidates = []
     for point in response.points:
         payload = point.payload or {}
         try:
-            results.append(
+            candidates.append(
                 RetrievedChunk(
                     chunk_id=payload["chunk_id"],
                     document_key=payload["document_key"],
                     index=payload["chunk_index"],
                     text=payload["raw_text"],
-                    score=point.score,
+                    score=point.score,   # RRF score, will be overwritten below
                     headings=(payload.get("meta") or {}).get("headings", []),
                 )
             )
         except KeyError:
             logger.warning("Skipping malformed Qdrant payload: %s", payload)
 
-    return results
+    if not candidates:
+        return []
 
+    return _rerank(query, candidates, top_k)
+
+
+def _rerank(query: str, candidates: list[RetrievedChunk], top_k: int) -> list[RetrievedChunk]:
+    """Score (query, chunk_text) pairs with the cross-encoder and keep the top_k."""
+    pairs = [(query, c.text) for c in candidates]
+    scores = reranker.predict(pairs)
+
+    for chunk, score in zip(candidates, scores):
+        chunk.score = float(score)
+
+    candidates.sort(key=lambda c: c.score, reverse=True)
+    return candidates[:top_k]
 
 def _fetch_adjacent(chunk_id: str) -> dict:
     """
