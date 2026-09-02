@@ -274,13 +274,3 @@ Dockerfile             Python 3.12 API image
 requirements.txt       Backend dependencies
 ```
 
-## Current Limitations
-
-- Document status values include the implementation spelling `prossessing`; ingestion failures can leave documents in that state.
-- There are no document list, status, download, or delete endpoints. The frontend tracks uploads only for the current browser session.
-- Document retrieval is not currently filtered by authenticated user, so indexed content is globally searchable.
-- The `documents.html` column exists but is not populated by the ingestion workflow.
-- The API container reserves an NVIDIA GPU and the Docker build downloads the BGE-M3 model, which can make setup unsuitable for CPU-only or offline environments without adjustment.
-- `fastembed` is imported by the hybrid ingestion and retrieval code but is not currently listed in `requirements.txt`; install it separately or add it to the dependency file before setting up a fresh environment.
-- The Compose API command uses `API_PORT` for the container bind while the port mapping targets container port `8000`; keep `API_PORT=8000` unless the Compose command is adjusted too.
-- There is no backend test suite or frontend test script in the repository. Frontend type checking and production builds are available through npm scripts.
