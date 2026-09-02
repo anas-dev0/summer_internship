@@ -40,3 +40,4 @@ falkordb
 bs4
 logging
 qdrant-client
+fastembed
