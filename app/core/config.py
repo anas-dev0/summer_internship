@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     ENVIRONMENT: str = "local"  # local | staging | production
     DEBUG: bool = True
+    CONVERSATION_CONTEXT_MAX_CHARS: int = 24000
+    CONVERSATION_RECENT_CHARS: int = 12000
+    CONVERSATION_SUMMARY_CHUNK_CHARS: int = 12000
 
     # --- Security ---
     SECRET_KEY: str = "change-me-in-production"

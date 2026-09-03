@@ -1,6 +1,6 @@
 # Kortex
 
-Kortex is a document question-answering application built around retrieval-augmented generation. Users create accounts, upload documents, and ask questions in conversations. The system extracts and chunks document content, indexes it for hybrid retrieval, connects related chunks in a graph, and uses Gemini to generate grounded answers. A React frontend provides authentication, document uploads, conversation history, and streamed chat responses.
+Kortex is a document question-answering application built around retrieval-augmented generation. Users create accounts, upload documents, and ask questions in conversations. The system extracts and chunks document content, indexes it for hybrid retrieval, connects related chunks in a graph, and uses Gemini to generate grounded answers. Long conversations use persisted, incremental context summaries while retaining the most recent messages for continuity. A React frontend provides authentication, document uploads, conversation history, and streamed chat responses.
 
 ## Project Structure
 
@@ -18,6 +18,7 @@ app/
     retrieval_workflow/ Hybrid retrieval, reranking, graph expansion, and Gemini agent
     s3_client.py         S3-compatible document storage client
     create_title.py      Conversation title generation
+    conversation_context.py  Bounded conversation history and summarization
 frontend/
   src/                    Vite, React, and TypeScript client
     api/                 Backend API clients
@@ -50,6 +51,7 @@ Postgres  SeaweedFS  Gemini / PaddleOCR
 - `app/api/routes/auth.py` provides registration, JWT login, and current-user endpoints.
 - `app/api/routes/ingestion.py` uploads documents to S3-compatible storage and starts background ingestion.
 - `app/api/routes/conversations.py` manages conversations, message history, synchronous replies, and SSE streaming.
+- `app/services/conversation_context.py` keeps model input within configured character limits. It incrementally summarizes older messages with Gemini, stores the summary on the conversation, and combines that memory with recent messages and the current prompt.
 - `app/services/ingestion_workflow/` downloads, classifies, OCRs/parses, verifies, cleans, chunks, and indexes documents.
 - `app/services/retrieval_workflow/` performs hybrid dense+sparse retrieval in Qdrant, reranks candidates with a BGE cross-encoder, expands results through FalkorDB, and runs the Gemini chat agent.
 
@@ -75,22 +77,25 @@ copy .env.exemple .env
 
 Important settings:
 
-| Variable                          | Purpose                                        |
-| --------------------------------- | ---------------------------------------------- |
-| `PROJECT_NAME`                    | API/application name                           |
-| `SECRET_KEY`                      | JWT signing secret                             |
-| `ALGORITHM`                       | JWT signing algorithm, for example `HS256`     |
-| `BACKEND_CORS_ORIGINS`            | Comma-separated allowed frontend origins       |
-| `POSTGRES_USER`                   | PostgreSQL username                            |
-| `POSTGRES_PASSWORD`               | PostgreSQL password                            |
-| `POSTGRES_DB`                     | PostgreSQL database name                       |
-| `POSTGRES_PORT`                   | PostgreSQL port                                |
-| `S3_ENDPOINT`                     | SeaweedFS S3 endpoint                          |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | S3-compatible storage credentials              |
-| `BUCKET_NAME`                     | Bucket used for uploaded documents             |
-| `PADDLE_API_KEY`                  | PaddleOCR API key                              |
-| `GEMENI_API_KEY`                  | Gemini API key (the spelling matches the code) |
-| `HUGGING_FACE_TOKEN`              | Hugging Face access token                      |
+| Variable                           | Purpose                                                              |
+| ---------------------------------- | -------------------------------------------------------------------- |
+| `PROJECT_NAME`                     | API/application name                                                 |
+| `SECRET_KEY`                       | JWT signing secret                                                   |
+| `ALGORITHM`                        | JWT signing algorithm, for example `HS256`                           |
+| `BACKEND_CORS_ORIGINS`             | Comma-separated allowed frontend origins                             |
+| `CONVERSATION_CONTEXT_MAX_CHARS`   | Maximum character budget for model context (default `24000`)         |
+| `CONVERSATION_RECENT_CHARS`        | Target budget for unsummarized recent messages (default `12000`)     |
+| `CONVERSATION_SUMMARY_CHUNK_CHARS` | Maximum source-message chunk sent to summarization (default `12000`) |
+| `POSTGRES_USER`                    | PostgreSQL username                                                  |
+| `POSTGRES_PASSWORD`                | PostgreSQL password                                                  |
+| `POSTGRES_DB`                      | PostgreSQL database name                                             |
+| `POSTGRES_PORT`                    | PostgreSQL port                                                      |
+| `S3_ENDPOINT`                      | SeaweedFS S3 endpoint                                                |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY`  | S3-compatible storage credentials                                    |
+| `BUCKET_NAME`                      | Bucket used for uploaded documents                                   |
+| `PADDLE_API_KEY`                   | PaddleOCR API key                                                    |
+| `GEMENI_API_KEY`                   | Gemini API key (the spelling matches the code)                       |
+| `HUGGING_FACE_TOKEN`               | Hugging Face access token                                            |
 
 Do not commit `.env` or real credentials. Rotate any credentials that have been exposed.
 
@@ -227,6 +232,17 @@ Send a message as JSON:
 
 The streaming endpoint emits `tool_start`, `tool_end`, `token`, `error`, and `done` events. The frontend uses this endpoint because the request is a `POST`, which is not supported by the browser `EventSource` API.
 
+#### Context Summarization
+
+Both conversation message endpoints use the same bounded-context builder before calling the Gemini agent. The builder:
+
+1. Keeps the current prompt and as many recent messages as fit within the configured context budget.
+2. Sends older, unsummarized messages to Gemini in chunks and merges them into the conversation's existing memory.
+3. Persists the summary and the number of messages it covers without deleting or changing the original message history.
+4. Adds the summary as conversation memory, recent messages, and the current user prompt to the agent input.
+
+Summarization happens only when older messages need to be removed from the recent model context. The summary is stored in the `conversations.summary` column, and `conversations.summary_message_count` records how much history it covers. The summary is persisted for both synchronous requests and streaming requests, including when a streamed generation fails after the summary has been updated.
+
 ## Document Pipeline
 
 1. The uploaded object is stored in SeaweedFS.
@@ -247,7 +263,7 @@ The embedding and reranker models are loaded locally (`local_files_only=True`). 
 
 ## Data and Migrations
 
-The application uses PostgreSQL models for users, documents, conversations, and messages. SQLAlchemy tables are created during startup by `app/db/init_db.py`.
+The application uses PostgreSQL models for users, documents, conversations, and messages. SQLAlchemy tables are created during startup by `app/db/init_db.py`. Conversations include `summary` and `summary_message_count` fields for persisted context memory.
 
 Alembic configuration is present in `alembic.ini`, with migration scripts under the misspelled `alambic/` directory:
 
@@ -255,7 +271,7 @@ Alembic configuration is present in `alembic.ini`, with migration scripts under 
 alembic upgrade head
 ```
 
-The current migration history does not create the initial application tables, so startup `create_all` is currently required for a fresh database. Also note that the application connects to the Docker hostname `postgres`, while the Alembic URL is configured for `localhost`; run migrations from the appropriate network context.
+The current migration history does not create the initial application tables or the conversation summary columns, so startup `create_all` is currently required for a fresh database. For an existing database, add `conversations.summary` (nullable `TEXT`) and `conversations.summary_message_count` (non-null integer defaulting to `0`) before using context summarization; `create_all` does not alter existing tables. Also note that the application connects to the Docker hostname `postgres`, while the Alembic URL is configured for `localhost`; run migrations from the appropriate network context.
 
 ## Repository Layout
 
@@ -273,4 +289,3 @@ docker-compose.yml     Local infrastructure stack
 Dockerfile             Python 3.12 API image
 requirements.txt       Backend dependencies
 ```
-

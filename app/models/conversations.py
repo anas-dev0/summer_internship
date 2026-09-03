@@ -2,7 +2,7 @@ from datetime import datetime
 import uuid
 from typing import List , TYPE_CHECKING
 from app.db.base_class import Base
-from sqlalchemy import String, ForeignKey, DateTime, func
+from sqlalchemy import String, Text, ForeignKey, DateTime, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,6 +25,8 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_message_count: Mapped[int] = mapped_column(default=0, nullable=False)
 
     # FK to User
     user_id: Mapped[uuid.UUID] = mapped_column(

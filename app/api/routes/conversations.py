@@ -16,6 +16,7 @@ from collections.abc import AsyncIterable
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from app.db.session import AsyncSessionLocal
 from app.services.create_title import generate_title
+from app.services.conversation_context import build_agent_messages
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -104,14 +105,10 @@ async def send_message(
     db.add(user_message)
     await db.flush()
 
-    agent_messages = [
-        {"role": m.role.value, "content": m.content}
-        for m in history
-        if m.role in (MessageRole.USER, MessageRole.ASSISTANT)
-    ]
-    agent_messages.append({"role": "user", "content": payload.content})
-
     try:
+        agent_messages = await build_agent_messages(
+            conversation, history, payload.content
+        )
         reply_text = await generate_reply(agent_messages)
     except Exception:
         await db.rollback()
@@ -158,15 +155,11 @@ async def send_message_stream(
     db.add(user_message)
     await db.commit()
 
-    agent_messages = [
-        {"role": m.role.value, "content": m.content}
-        for m in history
-        if m.role in (MessageRole.USER, MessageRole.ASSISTANT)
-    ]
-    agent_messages.append({"role": "user", "content": payload.content})
-
     full_text = ""
     try:
+        agent_messages = await build_agent_messages(
+            conversation, history, payload.content
+        )
         async for event in stream_reply(agent_messages):
             if event["type"] == "done":
                 full_text = event["full_text"]
@@ -193,10 +186,17 @@ async def send_message_stream(
             )
             persist_db.add(assistant_message)
             conv = await persist_db.get(Conversation, conversation_id)
+            conv.summary = conversation.summary
+            conv.summary_message_count = conversation.summary_message_count
             conv.updated_at = datetime.now(timezone.utc)
             await persist_db.commit()
             await persist_db.refresh(assistant_message)
 
         yield ServerSentEvent(data={"message_id": str(assistant_message.id)}, event="done")
     else:
+        async with AsyncSessionLocal() as persist_db:
+            conv = await persist_db.get(Conversation, conversation_id)
+            conv.summary = conversation.summary
+            conv.summary_message_count = conversation.summary_message_count
+            await persist_db.commit()
         yield ServerSentEvent(data={"message_id": None}, event="done")
