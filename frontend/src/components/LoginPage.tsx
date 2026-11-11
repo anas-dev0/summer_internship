@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../context/AuthContext";
+import { Logo } from "./Logo";
 
 export function LoginPage() {
   const { login, register } = useAuth();
@@ -31,12 +32,12 @@ export function LoginPage() {
     <div className="flex min-h-full items-center justify-center bg-slate-950 px-4">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-indigo-600 text-2xl font-bold text-white shadow-lg shadow-cyan-500/20">
-            R
+          <div className="mb-4 flex justify-center">
+            <Logo size="lg" />
           </div>
-          <h1 className="text-2xl font-semibold text-slate-100">RAG Chat</h1>
+          <h1 className="text-2xl font-semibold text-slate-100">Kortex</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Ask questions about your uploaded documents
+            Ask questions about your documents. Every answer comes with its sources.
           </p>
         </div>
 

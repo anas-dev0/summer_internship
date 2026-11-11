@@ -1,5 +1,5 @@
 import { apiFetch } from "./client";
-import type { APIResponse, DocumentOut } from "../types";
+import type { APIResponse, DocumentInfo, DocumentOut } from "../types";
 
 /**
  * POST /api/v1/documents/upload — multipart form with a "file" field.
@@ -15,4 +15,9 @@ export async function uploadDocument(file: File): Promise<DocumentOut> {
   });
   if (res.code !== 201 || !res.data) throw new Error(res.message);
   return res.data;
+}
+
+/** GET /api/v1/documents — the user's documents with their ingestion status. */
+export function listDocuments(): Promise<DocumentInfo[]> {
+  return apiFetch<DocumentInfo[]>("/api/v1/documents");
 }

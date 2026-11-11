@@ -1,5 +1,5 @@
 import { apiFetch, ApiError, getToken } from "./client";
-import type { Conversation, Message, StreamEvent } from "../types";
+import type { Conversation, Feedback, Message, StreamEvent } from "../types";
 
 export function listConversations(): Promise<Conversation[]> {
   return apiFetch<Conversation[]>("/api/v1/conversations");
@@ -17,6 +17,21 @@ export function getMessages(conversationId: string): Promise<Message[]> {
   return apiFetch<Message[]>(`/api/v1/conversations/${conversationId}/messages`);
 }
 
+export function sendFeedback(
+  conversationId: string,
+  messageId: string,
+  value: Feedback,
+): Promise<Message> {
+  return apiFetch<Message>(
+    `/api/v1/conversations/${conversationId}/messages/${messageId}/feedback`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value }),
+    },
+  );
+}
+
 /**
  * POST /api/v1/conversations/{id}/messages/stream — Server-Sent Events.
  *
@@ -30,6 +45,7 @@ export function getMessages(conversationId: string): Promise<Message[]> {
 export async function* streamMessage(
   conversationId: string,
   content: string,
+  model: string | null,
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const headers = new Headers({
@@ -44,7 +60,7 @@ export async function* streamMessage(
     res = await fetch(`/api/v1/conversations/${conversationId}/messages/stream`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(model ? { content, model } : { content }),
       signal,
     });
   } catch (err) {
@@ -122,7 +138,11 @@ function parseSSEBlock(raw: string): StreamEvent | null {
     case "error":
       return { type: "error", message: String(payload.message ?? "Generation failed") };
     case "done":
-      return { type: "done", message_id: (payload.message_id as string) ?? null };
+      return {
+        type: "done",
+        message_id: (payload.message_id as string) ?? null,
+        model: (payload.model as string) ?? null,
+      };
     default:
       // fall back to the embedded type field if the server adds events later
       return typeof payload.type === "string" ? (payload as unknown as StreamEvent) : null;

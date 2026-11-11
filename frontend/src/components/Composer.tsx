@@ -28,9 +28,9 @@ export function Composer({
   }
 
   return (
-    <div className="shrink-0 border-t border-slate-800 bg-slate-900/60 px-4 py-4 sm:px-8">
+    <div className="shrink-0 bg-gradient-to-t from-slate-950 via-slate-950 to-slate-950/0 px-4 pt-2 pb-4 sm:px-8">
       <div className="mx-auto max-w-3xl">
-        <div className="flex items-end gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-2 transition-colors focus-within:border-cyan-600">
+        <div className="flex items-end gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-2 shadow-lg shadow-black/20 transition-colors focus-within:border-cyan-600">
           <textarea
             ref={textareaRef}
             rows={1}
@@ -76,8 +76,7 @@ export function Composer({
           )}
         </div>
         <p className="mt-2 text-center text-[11px] text-slate-600">
-          Enter to send · Shift+Enter for a new line · responses are generated from
-          your indexed documents
+          Enter to send · Shift+Enter for a new line · answers cite your documents
         </p>
       </div>
     </div>
