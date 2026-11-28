@@ -1,2 +1,14 @@
 .env
 venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+frontend/dist/
+
+# evaluation: the public corpus, golden set and latest results/report are
+# committed; raw run outputs stay local.
+eval/results/*_2*.json
+.playwright-mcp/

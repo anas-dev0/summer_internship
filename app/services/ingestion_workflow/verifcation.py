@@ -3,21 +3,22 @@ import time
 import mimetypes
 from google import genai
 from pydantic import BaseModel, Field
-from langchain_google_genai import ChatGoogleGenerativeAI
+from app.core.config import settings as _settings
+from app.services.llm import make_gemini
 from app.core.config import settings
 import shutil
 import tempfile
+import logging
+from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 # 1. Initialize Clients
 API_KEY = settings.GEMENI_API_KEY
 
 genai_client = genai.Client(api_key=API_KEY)
 
-llm = ChatGoogleGenerativeAI(
-    model="gemini-2.5-flash",
-    temperature=0.0,
-    api_key=API_KEY
-)
+llm = make_gemini(_settings.VERIFICATION_MODEL, temperature=0.0)
 
 # 2. Updated Schema with default=None
 class VerificationResult(BaseModel):
@@ -39,7 +40,9 @@ SUPPORTED_MIME_TYPES = {
     ".doc": "application/msword",
 }
 
-def verify_markdown(file_path: str, markdown: str) -> VerificationResult:
+def verify_markdown(
+    file_path: str, markdown: str, config: Optional[dict[str, Any]] = None
+) -> VerificationResult:
     _, ext = os.path.splitext(file_path.lower())
     mime_type = SUPPORTED_MIME_TYPES.get(ext) or mimetypes.guess_type(file_path)[0]
 
@@ -58,10 +61,7 @@ def verify_markdown(file_path: str, markdown: str) -> VerificationResult:
     try:
         shutil.copy2(file_path, safe_file_path)
 
-        print(
-            f"Uploading {os.path.basename(safe_file_path)} "
-            f"({mime_type}) to Files API..."
-        )
+        logger.info("Uploading %s (%s) to Gemini Files API", safe_filename, mime_type)
 
         uploaded_file = genai_client.files.upload(file=safe_file_path)
 
@@ -104,14 +104,14 @@ def verify_markdown(file_path: str, markdown: str) -> VerificationResult:
             ]
 
             result = structured_verifier.invoke(
-                [{"role": "user", "content": message}]
+                [{"role": "user", "content": message}], config=config
             )
 
             return result
 
         finally:
             genai_client.files.delete(name=uploaded_file.name)
-            print("Cleaned up file from Gemini Files API.")
+            logger.info("Cleaned up file from Gemini Files API")
 
     finally:
         # Remove the temporary ASCII-named file and directory

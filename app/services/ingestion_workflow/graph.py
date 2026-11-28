@@ -9,12 +9,14 @@ from markitdown import MarkItDown
 from app.core.config import settings
 from app.services.ingestion_workflow.paddle import paddle_ocr
 from app.services.ingestion_workflow.verifcation import verify_markdown
-from app.services.ingestion_workflow.cleaner import clean_paddle_html
+from app.services.ingestion_workflow.cleaner import clean_paddle_html, markdown_to_html
 from docling.document_converter import DocumentConverter
 from docling.chunking import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from transformers import AutoTokenizer
 from langgraph.graph import StateGraph, END
+from langchain_core.runnables import RunnableConfig
+from app.services.observability import span
 from qdrant_client.models import PointStruct, SparseVector
 import uuid
 from app.db.session import AsyncSessionLocal
@@ -42,7 +44,10 @@ def chunk_id_to_qdrant_id(chunk_id: str) -> str:
 class IngestionState(TypedDict):
     document: str
     document_id: str
+    user_id: str
     parsed_by: NotRequired[Literal["ocr", "non_ocr"]]
+    page_count: NotRequired[int]
+    verification_corrected: NotRequired[bool]
     markdown: NotRequired[str]
     local_path: NotRequired[str]
     chunks: NotRequired[List[Dict[str, Any]]]
@@ -72,7 +77,7 @@ def classify_node(state: IngestionState) -> dict:
 
     image_extensions = {".png", ".jpg", ".jpeg"}
     if ext in image_extensions:
-        return {"parsed_by": "ocr"}
+        return {"parsed_by": "ocr", "page_count": 1}
 
     text_extensions = {".txt", ".docx"}
     if ext in text_extensions:
@@ -87,7 +92,10 @@ def classify_node(state: IngestionState) -> dict:
                 text = page.extract_text()
                 if text:
                     extracted_text += text.strip()
-            return {"parsed_by": "non_ocr" if len(extracted_text) >= char_threshold else "ocr"}
+            return {
+                "parsed_by": "non_ocr" if len(extracted_text) >= char_threshold else "ocr",
+                "page_count": len(reader.pages),
+            }
         except Exception:
             return {"parsed_by": "ocr"}
 
@@ -101,25 +109,33 @@ def NonOcrNode(state: IngestionState) -> Dict:
     return {"markdown": markdown.text_content}
 
 
-async def OcrNode(state: IngestionState) -> Dict:
+async def OcrNode(state: IngestionState, config: RunnableConfig) -> Dict:
     doc = state["local_path"]
-    markdown = await paddle_ocr(doc)
+    trace_id = config.get("configurable", {}).get("trace_id")
+    # PaddleOCR is a plain HTTP API (no LangChain callback), so trace it explicitly.
+    with span("paddle_ocr", trace_id=trace_id, as_type="tool",
+              input={"file": os.path.basename(doc)}) as obs:
+        markdown = await paddle_ocr(doc)
+        if obs is not None:
+            obs.update(output={"markdown_chars": len(markdown)})
     return {"markdown": markdown}
 
 
-async def VerificationNode(state: IngestionState) -> Dict:
+async def VerificationNode(state: IngestionState, config: RunnableConfig) -> Dict:
+    if not settings.VERIFY_EXTRACTION:
+        return {"verification_corrected": None}
     file = state["local_path"]
     markdown = state["markdown"]
-    result = await asyncio.to_thread(verify_markdown, file, markdown)
-    if not result.is_correct:
-        return {"markdown": result.correct_markdown}
-    return {}
+    result = await asyncio.to_thread(verify_markdown, file, markdown, config)
+    if not result.is_correct and result.correct_markdown:
+        return {"markdown": result.correct_markdown, "verification_corrected": True}
+    return {"verification_corrected": False}
 
 
 async def ChunkNode(state: IngestionState) -> Dict:
     markdown = state["markdown"]
     doc_id = state["document_id"]
-    html = clean_paddle_html(markdown)
+    html = clean_paddle_html(markdown_to_html(markdown))
     key = state["document"]
     file_name = os.path.basename(key)
     tmp_dir = tempfile.gettempdir()
@@ -130,14 +146,15 @@ async def ChunkNode(state: IngestionState) -> Dict:
         f.write(html)
 
     async with AsyncSessionLocal() as db:
-            try:
-                doc = await db.get(Document,doc_id)
-                if doc is None:
-                    logger.error(f"failed to get the document with doc id {doc_id}")
+        try:
+            doc = await db.get(Document, doc_id)
+            if doc is None:
+                logger.error("failed to get the document with doc id %s", doc_id)
+            else:
                 doc.markdown = markdown
                 await db.commit()
-            except Exception as e:
-                    logger.exception(f"failed to get document markdown for document {doc_id}")
+        except Exception:
+            logger.exception("failed to save markdown for document %s", doc_id)
     converter = DocumentConverter()
     result = converter.convert(file_path)
     doc = result.document
@@ -197,6 +214,7 @@ def SaveToQdrantNode(state: IngestionState) -> Dict:
                 "raw_text": chunk["text"],
                 "meta": chunk["meta"],
                 "document_key": state["document"],
+                "user_id": str(state["user_id"]),
                 "chunk_index": chunk["index"],
             }
         ))
@@ -215,36 +233,37 @@ def SaveToFalkorDBNode(state: IngestionState) -> Dict:
 
     # Document node (idempotent)
     falkor_graph.query(
-        "MERGE (d:Document {key: $key}) RETURN d",
-        {"key": doc_key}
+        "MERGE (d:Document {key: $key}) SET d.user_id = $user_id RETURN d",
+        {"key": doc_key, "user_id": str(state["user_id"])},
     )
 
-    # Chunk nodes + CONTAINS edges + sequential NEXT/PREV edges
-    for i, chunk in enumerate(chunks):
-        cid = chunk["chunk_id"]
-        falkor_graph.query("""
-            MERGE (c:Chunk {id: $cid})
-            SET c.index = $idx, c.text_preview = $text
-            WITH c
-            MATCH (d:Document {key: $doc_key})
-            MERGE (d)-[:CONTAINS]->(c)
-        """, {
-            "cid": cid,
-            "idx": i,
-            "text": chunk["text"],
-            "doc_key": doc_key,
-        })
+    # Chunk nodes + CONTAINS edges in one batched query (instead of one round
+    # trip per chunk). The text is stored as `text` because the retriever
+    # reads p.text / n.text when expanding hits with their neighbours.
+    rows = [
+        {"cid": chunk["chunk_id"], "idx": i, "text": chunk["text"]}
+        for i, chunk in enumerate(chunks)
+    ]
+    falkor_graph.query("""
+        MATCH (d:Document {key: $doc_key})
+        UNWIND $rows AS row
+        MERGE (c:Chunk {id: row.cid})
+        SET c.index = row.idx, c.text = row.text
+        MERGE (d)-[:CONTAINS]->(c)
+    """, {"doc_key": doc_key, "rows": rows})
 
-        if i > 0:
-            prev_cid = chunks[i - 1]["chunk_id"]
-            falkor_graph.query("""
-                MATCH (prev:Chunk {id: $prev_cid}), (curr:Chunk {id: $curr_cid})
-                MERGE (prev)-[:NEXT]->(curr)
-                MERGE (curr)-[:PREV]->(prev)
-            """, {
-                "prev_cid": prev_cid,
-                "curr_cid": cid,
-            })
+    # Sequential NEXT/PREV edges between consecutive chunks
+    pairs = [
+        {"prev": chunks[i - 1]["chunk_id"], "curr": chunks[i]["chunk_id"]}
+        for i in range(1, len(chunks))
+    ]
+    if pairs:
+        falkor_graph.query("""
+            UNWIND $pairs AS pair
+            MATCH (prev:Chunk {id: pair.prev}), (curr:Chunk {id: pair.curr})
+            MERGE (prev)-[:NEXT]->(curr)
+            MERGE (curr)-[:PREV]->(prev)
+        """, {"pairs": pairs})
 
     return {"falkordb_status": f"saved_{len(chunks)}"}
 

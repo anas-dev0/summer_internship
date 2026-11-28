@@ -1,15 +1,12 @@
-from langchain_google_genai import ChatGoogleGenerativeAI
+import time
+from functools import lru_cache
+from typing import AsyncIterator, Optional
+
 from langchain.agents import create_agent
-from typing import AsyncIterator
 from app.core.config import settings
+from app.services.llm import make_chat_model
 from langchain.messages import AIMessage , AIMessageChunk
 from app.services.retrieval_workflow.tools import search_documents_tool
-
-llm = ChatGoogleGenerativeAI(
-    model="gemini-2.5-flash",
-    temperature=0.2,
-    api_key=settings.GEMENI_API_KEY,
-)
 
 SYSTEM_PROMPT = """You are a helpful assistant answering questions about the \
 user's uploaded documents.
@@ -22,11 +19,18 @@ an answer.
 - Cite the source document for any claim drawn from retrieved context.
 """
 
-chat_agent = create_agent(
-    model=llm,
-    tools=[search_documents_tool],
-    system_prompt=SYSTEM_PROMPT,
-)
+@lru_cache
+def get_chat_agent(model_spec: Optional[str] = None):
+    """One agent per chat model ("provider:model"), created on first use."""
+    return create_agent(
+        model=make_chat_model(model_spec or settings.CHAT_MODEL, temperature=0.2),
+        tools=[search_documents_tool],
+        system_prompt=SYSTEM_PROMPT,
+    )
+
+
+# Default agent, built at import so configuration errors surface at startup.
+chat_agent = get_chat_agent(settings.CHAT_MODEL)
 
 
 
@@ -53,9 +57,14 @@ def _extract_text(message: AIMessage) -> str:
 
     return str(content)
 
-async def generate_reply(messages: list[dict]) -> str:
-    result = await chat_agent.ainvoke({"messages": messages})
+async def generate_reply(
+    messages: list[dict], config: Optional[dict] = None, model: Optional[str] = None
+) -> str:
+    result = await get_chat_agent(model or settings.CHAT_MODEL).ainvoke(
+        {"messages": messages}, config=config
+    )
     return _extract_text(result["messages"][-1])
+
 
 def _extract_text_stream(content) -> str:
     """Normalize AIMessage(Chunk).content — str or list of content blocks — to str."""
@@ -71,11 +80,19 @@ def _extract_text_stream(content) -> str:
         return "".join(parts)
     return str(content) if content else ""
 
-async def stream_reply(messages: list[dict]) -> AsyncIterator[dict]:
+async def stream_reply(
+    messages: list[dict], config: Optional[dict] = None, model: Optional[str] = None
+) -> AsyncIterator[dict]:
+    """
+    Stream agent events. The final "done" event carries the full text plus
+    latency KPIs: ttft_ms (time to first answer token) and total_ms.
+    """
     full_text = ""
+    started = time.perf_counter()
+    ttft_ms: Optional[float] = None
 
-    async for event in chat_agent.astream_events(
-        {"messages": messages}, version="v2"
+    async for event in get_chat_agent(model or settings.CHAT_MODEL).astream_events(
+        {"messages": messages}, config=config, version="v2"
     ):
         kind = event["event"]
 
@@ -83,6 +100,8 @@ async def stream_reply(messages: list[dict]) -> AsyncIterator[dict]:
             chunk: AIMessageChunk = event["data"]["chunk"]
             text = _extract_text_stream(chunk.content)
             if text:
+                if ttft_ms is None:
+                    ttft_ms = (time.perf_counter() - started) * 1000
                 full_text += text
                 yield {"type": "token", "text": text}
 
@@ -92,4 +111,9 @@ async def stream_reply(messages: list[dict]) -> AsyncIterator[dict]:
         elif kind == "on_tool_end":
             yield {"type": "tool_end", "name": event["name"]}
 
-    yield {"type": "done", "full_text": full_text}
+    yield {
+        "type": "done",
+        "full_text": full_text,
+        "ttft_ms": ttft_ms,
+        "total_ms": (time.perf_counter() - started) * 1000,
+    }

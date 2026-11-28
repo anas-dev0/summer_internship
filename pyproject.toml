@@ -1,0 +1,10 @@
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["alambic", "frontend"]
+
+[tool.ruff.lint]
+# Syntax errors, undefined names, unused imports/variables.
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

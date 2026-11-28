@@ -1,0 +1,9 @@
+pytest
+ruff
+pydantic-settings
+sqlalchemy
+qdrant-client
+langchain-core
+langchain-google-genai
+marko
+beautifulsoup4

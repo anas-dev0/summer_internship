@@ -2,7 +2,7 @@ from datetime import datetime
 import enum
 import uuid
 from app.db.base_class import Base
-from sqlalchemy import Text, ForeignKey, Enum, DateTime, func, Index
+from sqlalchemy import String, SmallInteger, Text, ForeignKey, Enum, DateTime, func, Index
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from typing import TYPE_CHECKING
@@ -31,6 +31,12 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Langfuse trace that produced this (assistant) message, and the user's
+    # rating of it: 1 = thumbs up, -1 = thumbs down, NULL = not rated.
+    trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    feedback: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Chat model ("provider:model") that generated an assistant message.
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     # Foreign Key pointing to the parent Conversation
     conversation_id: Mapped[uuid.UUID] = mapped_column(

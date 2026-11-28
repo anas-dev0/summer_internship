@@ -2,10 +2,10 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 pydantic>=2.8.0
 pydantic-settings>=2.4.0
-sqlalchemy>=2.0.30
+sqlalchemy[asyncio]>=2.0.30
+alembic
 python-dotenv>=1.0.1
 python-multipart
-# Uncomment if using PostgreSQL instead of SQLite
 asyncpg
 # Testing
 pytest>=8.2.0
@@ -26,18 +26,27 @@ pwdlib[argon2]
 #ingestion
 langgraph
 pypdf
-markitdown[pdf]
+markitdown[pdf,docx]
 langchain
 langchain-google-genai
+# optional providers for CHAT_MODEL / UTILITY_MODEL (small packages)
+langchain-mistralai
+langchain-groq
+langchain-ollama
 
 
-#Docling
-docling
-docling-core[chunking] 
-transformers
-sentence-transformers
+#ML stack (docling, transformers, sentence-transformers, fastembed)
+-r requirements-ml.txt
+
 falkordb
 bs4
-logging
 qdrant-client
-fastembed
+
+#token counting (Gemini local tokenizer)
+sentencepiece
+
+#observability
+langfuse>=3.0.0
+
+#evaluation
+matplotlib

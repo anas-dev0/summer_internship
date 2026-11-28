@@ -3,7 +3,7 @@ from app.db.session import engine
 
 # Import all models here so they are registered on Base.metadata
 # before create_all is called.
-import app.models
+import app.models  # noqa: F401 - registers models on Base.metadata
 
 
 async def init_db() -> None:

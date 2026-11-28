@@ -1,6 +1,6 @@
 from sentence_transformers import SentenceTransformer
 from qdrant_client import QdrantClient
-from qdrant_client.models import VectorParams, Distance , SparseVectorParams
+from qdrant_client.models import VectorParams, Distance , SparseVectorParams, PayloadSchemaType
 from falkordb import FalkorDB
 from fastembed import SparseTextEmbedding
 from app.core.config import settings
@@ -24,6 +24,15 @@ if not qdrant_client.collection_exists(QDRANT_COLLECTION):
         sparse_vectors_config={
             "sparse": SparseVectorParams(),
         },
+    )
+
+# Keyword indexes so per-user / per-document filtering stays fast as the
+# collection grows (creating an index that already exists is a no-op).
+for _field in ("user_id", "document_key"):
+    qdrant_client.create_payload_index(
+        collection_name=QDRANT_COLLECTION,
+        field_name=_field,
+        field_schema=PayloadSchemaType.KEYWORD,
     )
 
 falkor_db = FalkorDB(

@@ -5,6 +5,7 @@ from app.services.s3_client import create_bucket_if_not_exists
 from app.api.router import api_router
 from app.core.config import settings
 from app.db.init_db import init_db
+from app.services.observability import flush as flush_traces
 
 
 @asynccontextmanager
@@ -13,6 +14,7 @@ async def lifespan(app: FastAPI):
     # For production, prefer Alembic migrations over create_all.
     await init_db()
     yield
+    flush_traces()  # send buffered Langfuse events before the process exits
 
 def create_application() -> FastAPI:
     app = FastAPI(

@@ -1,4 +1,15 @@
 from bs4 import BeautifulSoup
+from marko.ext.gfm import gfm
+
+
+def markdown_to_html(markdown: str) -> str:
+    """
+    Render the extracted Markdown (MarkItDown or PaddleOCR output) as HTML so
+    Docling sees the document structure: headings, paragraphs, lists and
+    tables. Raw HTML blocks (PaddleOCR emits tables as HTML) pass through.
+    Without this, Markdown placed inside <body> is read as one flat text run.
+    """
+    return gfm.convert(markdown)
 
 
 def clean_paddle_html(html: str) -> str:

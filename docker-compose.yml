@@ -5,9 +5,18 @@ services:
       - "${API_PORT:-8000}:8000"
     volumes:
       - ./app:/code/app
+      # evaluation harness, tests and migrations run inside this container
+      # (it has the models and reaches Qdrant/FalkorDB/Postgres by hostname)
+      - ./eval:/code/eval
+      - ./tests:/code/tests
+      - ./alambic:/code/alambic
+      - ./alembic.ini:/code/alembic.ini
+      - ./pyproject.toml:/code/pyproject.toml
       - huggingface_cache:/root/.cache/huggingface
     env_file:
       - .env
+    environment:
+      ALEMBIC_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-postgres}
     depends_on:
       postgres :
         condition: service_healthy

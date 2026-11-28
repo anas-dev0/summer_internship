@@ -10,10 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel
 from app.schemas.users import  UserOut, UserRegister
-from uuid import UUID
 from app.core.config import settings
 from app.api.deps import get_current_user
-from app.api.security import oauth2_scheme
 from app.schemas.reponse import APIResponse
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
@@ -67,7 +65,6 @@ async def login_for_access_token(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Token:
     user = await authenticate_user(db, form_data.username, form_data.password)
-    print(user)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

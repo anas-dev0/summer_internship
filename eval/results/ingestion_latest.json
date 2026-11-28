@@ -1,0 +1,202 @@
+{
+  "name": "ingestion",
+  "created_at": "20261111T152806Z",
+  "git_commit": "unknown",
+  "summary": {
+    "documents": 16,
+    "success_rate": 1.0,
+    "total_pages": 0,
+    "total_chunks": 280,
+    "mean_chunks_per_document": 17.5,
+    "verification_correction_rate": null,
+    "seconds_p50": 11.399001705000046,
+    "seconds_p95": 22.16105205000008,
+    "mean_seconds_per_page": null,
+    "ocr_path": {
+      "documents": 0,
+      "mean_seconds_per_page": null
+    },
+    "text_path": {
+      "documents": 16,
+      "mean_seconds_per_page": null
+    }
+  },
+  "documents": [
+    {
+      "document": "en_kairouan.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 18,
+      "corrected": null,
+      "seconds": 6.792979297999864,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_sfax.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 33,
+      "corrected": null,
+      "seconds": 21.50802706500008,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "fr_gafsa.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 12,
+      "corrected": null,
+      "seconds": 24.120127005000086,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_sousse.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 22,
+      "corrected": null,
+      "seconds": 13.372018564999962,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_carthage.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 14,
+      "corrected": null,
+      "seconds": 14.007845029000237,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_tunis.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 14,
+      "corrected": null,
+      "seconds": 13.548480430999916,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_djerba.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 14,
+      "corrected": null,
+      "seconds": 6.341693802999998,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "fr_monastir_tunisie.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 21,
+      "corrected": null,
+      "seconds": 20.711928624999928,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_economy_of_tunisia.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 18,
+      "corrected": null,
+      "seconds": 6.843972099999974,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_tunisia.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 20,
+      "corrected": null,
+      "seconds": 9.42598484500013,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_habib_bourguiba.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 13,
+      "corrected": null,
+      "seconds": 6.0154080970000905,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_tunisian_cuisine.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 13,
+      "corrected": null,
+      "seconds": 6.089247799000077,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "fr_revolution_tunisienne.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 19,
+      "corrected": null,
+      "seconds": 15.25261126300029,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "en_tunisian_revolution.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 11,
+      "corrected": null,
+      "seconds": 5.413141906999954,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "fr_bizerte.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 17,
+      "corrected": null,
+      "seconds": 6.2515353109997704,
+      "s_per_page": null,
+      "error": null
+    },
+    {
+      "document": "fr_economie_de_la_tunisie.docx",
+      "status": "completed",
+      "parsed_by": "non_ocr",
+      "pages": null,
+      "chunks": 21,
+      "corrected": null,
+      "seconds": 15.982688981000138,
+      "s_per_page": null,
+      "error": null
+    }
+  ]
+}

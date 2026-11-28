@@ -1,0 +1,8 @@
+# Heavy ML dependencies (PyTorch, CUDA wheels, Docling, embedding models).
+# Installed in their own Docker layer so that changing requirements.txt does
+# not re-download them.
+docling
+docling-core[chunking]
+transformers
+sentence-transformers
+fastembed

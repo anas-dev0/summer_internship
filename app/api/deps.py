@@ -1,5 +1,5 @@
-from collections.abc import Generator
-from typing import Annotated 
+from collections.abc import AsyncIterator
+from typing import Annotated
 from fastapi import Depends , HTTPException , status
 from app.models.users import User 
 from jwt.exceptions import InvalidTokenError
@@ -10,9 +10,12 @@ import jwt
 from app.api.security import oauth2_scheme
 from app.core.config import settings
 
-def get_db() -> Generator:
-    db = AsyncSessionLocal()
-    yield db
+async def get_db() -> AsyncIterator[AsyncSession]:
+    """One session per request, always closed afterwards so its connection
+    returns to the pool (the previous version never closed it, leaking
+    connections until the garbage collector terminated them)."""
+    async with AsyncSessionLocal() as db:
+        yield db
 
 
 async def get_current_user(

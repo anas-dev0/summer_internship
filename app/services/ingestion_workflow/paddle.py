@@ -1,6 +1,6 @@
 import json
+import logging
 import os
-import sys
 import asyncio
 import httpx
 from app.core.config import settings
@@ -8,6 +8,7 @@ from app.core.config import settings
 JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
 TOKEN = settings.PADDLE_API_KEY
 MODEL = "PaddleOCR-VL-1.6"
+logger = logging.getLogger(__name__)
 
 headers = {
     "Authorization": f"Bearer {TOKEN}",  # Capital 'B' is standard
@@ -20,7 +21,7 @@ optional_payload = {
 }
 
 async def paddle_ocr(file_path: str) -> str:
-    print(f"Processing file: {file_path}")
+    logger.info("PaddleOCR processing %s", file_path)
 
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"File not found at {file_path}")
@@ -37,11 +38,11 @@ async def paddle_ocr(file_path: str) -> str:
             job_response = await client.post(JOB_URL, headers=headers, data=data, files=files)
 
         if job_response.status_code != 200:
-            print(f"Error submitting job: {job_response.text}")
+            logger.error("PaddleOCR job submission failed: %s", job_response.text)
             job_response.raise_for_status()
 
         job_id = job_response.json()["data"]["jobId"]
-        print(f"Job submitted successfully. Job ID: {job_id}")
+        logger.info("PaddleOCR job submitted: %s", job_id)
 
         # 2. Poll for Status
         jsonl_url = ""
@@ -56,9 +57,9 @@ async def paddle_ocr(file_path: str) -> str:
                 progress = res_data.get("extractProgress", {})
                 total = progress.get("totalPages", "N/A")
                 extracted = progress.get("extractedPages", "N/A")
-                print(f"Job status: {state} | Pages: {extracted}/{total}")
+                logger.debug("PaddleOCR job %s: %s | pages %s/%s", job_id, state, extracted, total)
             elif state == "done":
-                print("Job completed successfully!")
+                logger.info("PaddleOCR job %s completed", job_id)
                 jsonl_url = res_data["resultUrl"]["jsonUrl"]
                 break
             elif state == "failed":
